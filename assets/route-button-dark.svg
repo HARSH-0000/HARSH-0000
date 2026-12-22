@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="520" height="96" viewBox="0 0 520 96" role="img" aria-label="Route your problem: open an issue and get a reply">
+<style>
+.pulse{transform-box:fill-box;transform-origin:center;animation:p 2.4s ease-in-out infinite}
+@keyframes p{0%,100%{transform:scale(1);opacity:1}50%{transform:scale(1.6);opacity:.35}}
+.arrow{animation:a 1.2s ease-in-out infinite alternate}@keyframes a{to{transform:translateX(6px)}}
+@media (prefers-reduced-motion: reduce) { * { animation: none !important; } }
+</style>
+<rect x="1" y="1" width="518" height="94" rx="20" fill="#111a31" stroke="#5ee0ff" stroke-width="2"/>
+<circle class="pulse" cx="44" cy="48" r="9" fill="#b8f35a"/>
+<text x="72" y="44" font-family="'Segoe UI', -apple-system, BlinkMacSystemFont, 'Helvetica Neue', Arial, sans-serif" font-weight="800" font-size="24" fill="#e9edf7">Route your problem</text>
+<text x="72" y="68" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace" font-size="13" fill="#7d88a8">open an issue · get a routed plan back</text>
+<text class="arrow" x="470" y="58" font-family="'Segoe UI', -apple-system, BlinkMacSystemFont, 'Helvetica Neue', Arial, sans-serif" font-weight="800" font-size="30" fill="#5ee0ff">→</text>
+</svg>

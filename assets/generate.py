@@ -1,80 +1,30 @@
-"""Generate the animated SVGs for the HARSH-0000 GitHub profile README.
+"""Build the animated SVGs for the profile README.
 
-Each image comes in a dark and a light variant (served with <picture> and
-prefers-color-scheme). Animation is pure CSS inside the SVG, so it runs on GitHub.
+    python assets/generate.py
+
+Writes dark and light versions of: hero (a rotating 3D embedding space of my
+skills), trace (my path 2023 -> 2027 drawn as a run trace), evals (a leaderboard
+of measured results) and the "route a problem" button. Animation is plain CSS
+inside each SVG, so GitHub plays it. Deterministic: same output every run.
 """
+import math
 import os
-import sys
+import random
 from html import escape
 
-OUT = sys.argv[1]
-os.makedirs(OUT, exist_ok=True)
+OUT = os.path.dirname(os.path.abspath(__file__))
 
-DOORS = [  # colour, short label, title, project count
-    ("#3d6bff", "AGENTS", "Agents", "3 projects"),
-    ("#7fb88f", "GROUNDED RAG", "Grounded RAG", "5 projects"),
-    ("#f0ad38", "VISION & 3D", "Vision & 3D", "4 projects"),
-    ("#e2603f", "DATA & ML", "Data & ML", "5 projects"),
-]
 THEMES = {
-    "dark": dict(bg="#121418", surface="#1e222a", ink="#efece6", ink2="#c3c1bb", muted="#8b909a",
-                 floor="#0c0e12", frame="#2a2f3a", glow="#fff1cc", line="rgba(239,236,230,.12)",
-                 keytop="#2a2f3a", keyside="#14171c", panel="rgba(0,0,0,.18)"),
-    "light": dict(bg="#eeebe4", surface="#f8f6f1", ink="#16171a", ink2="#3d3f44", muted="#6c6d70",
-                  floor="#e2ddd2", frame="#cfc8ba", glow="#fffaf0", line="rgba(22,23,26,.12)",
-                  keytop="#fbfaf7", keyside="#cfcabe", panel="rgba(0,0,0,.12)"),
+    "dark": dict(bg="#0a0f1e", panel="#111a31", panel2="#18233f", ink="#e9edf7", ink2="#b7c0d8", muted="#7d88a8",
+                 grid="rgba(125,136,168,.16)", c=["#b8f35a", "#5ee0ff", "#ff7ab6", "#ffc857"]),
+    "light": dict(bg="#f5f4ee", panel="#ffffff", panel2="#ecebe3", ink="#11162a", ink2="#3a4158", muted="#646d86",
+                  grid="rgba(17,22,42,.12)", c=["#4f8a00", "#0284a8", "#c2185b", "#b26b00"]),
 }
+CLUSTERS = ["AGENTS", "GROUNDED RAG", "VISION & 3D", "DATA & ML"]
 SANS = "'Segoe UI', -apple-system, BlinkMacSystemFont, 'Helvetica Neue', Arial, sans-serif"
 MONO = "ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace"
 REDUCED = "@media (prefers-reduced-motion: reduce) { * { animation: none !important; } }"
-
-
-def arch(x, base, w, h):
-    r = w / 2
-    return f"M{x},{base} V{base - h + r} A{r},{r} 0 0 1 {x + w},{base - h + r} V{base} Z"
-
-
-def door(i, x, base, w, h, t, color, cls, number=True, label=None):
-    """A 3D-looking arched door: frame, lit doorway, swinging leaf, light spill on the floor."""
-    gid = f"g{cls}{i}"
-    leaf_dark = f"{color}"
-    parts = [
-        f'<defs><linearGradient id="{gid}" x1="0" y1="0" x2="0" y2="1">'
-        f'<stop offset="0" stop-color="{t["glow"]}"/><stop offset="1" stop-color="{color}" stop-opacity=".55"/></linearGradient>'
-        f'<linearGradient id="{gid}s" x1="0" y1="0" x2="0" y2="1">'
-        f'<stop offset="0" stop-color="{color}" stop-opacity=".55"/><stop offset="1" stop-color="{color}" stop-opacity="0"/></linearGradient></defs>',
-        # light spill on the floor, in perspective
-        f'<polygon class="spill {cls}{i}" points="{x},{base} {x + w},{base} {x + w + w * .55},{base + h * .5} {x - w * .55},{base + h * .5}" fill="url(#{gid}s)"/>',
-        # frame and lit doorway
-        f'<path d="{arch(x - 7, base, w + 14, h + 7)}" fill="{t["frame"]}"/>',
-        f'<path d="{arch(x, base, w, h)}" fill="url(#{gid})"/>',
-        # the leaf swings on its left hinge
-        f'<g class="leaf {cls}{i}">',
-        f'<path d="{arch(x, base, w, h)}" fill="{leaf_dark}"/>',
-        f'<rect x="{x + w * .16}" y="{base - h + w * .62}" width="{w * .68}" height="{h * .34}" rx="{w * .1}" fill="{t["panel"]}"/>',
-        f'<rect x="{x + w * .16}" y="{base - h * .44}" width="{w * .68}" height="{h * .34}" rx="{w * .06}" fill="{t["panel"]}"/>',
-        f'<circle cx="{x + w * .82}" cy="{base - h * .47}" r="{max(2.5, w * .045)}" fill="#f0ad38"/>',
-    ]
-    if number:
-        parts.append(f'<text x="{x + w / 2}" y="{base - h + w * .62 + h * .25}" text-anchor="middle" font-family="{SANS}" '
-                     f'font-weight="800" font-size="{w * .34}" fill="{t["panel"]}">{label or f"0{i + 1}"}</text>')
-    parts.append('</g>')
-    return "\n".join(parts)
-
-
-def door_css(cls, n, period, slot_open, slot_hold, slot_close, delays):
-    """Each door opens in its own time slot: swing open, hold, swing shut."""
-    rules = [
-        f".leaf.{cls}0, .leaf.{cls}1, .leaf.{cls}2, .leaf.{cls}3 {{ transform-box: fill-box; transform-origin: 0% 50%; }}",
-        f"@keyframes {cls}open {{ 0%, {slot_open[0]}% {{ transform: none; }} {slot_open[1]}%, {slot_hold}% {{ transform: scaleX(.2) skewY(-9deg); }} {slot_close}%, 100% {{ transform: none; }} }}",
-        f"@keyframes {cls}spill {{ 0%, {slot_open[0]}% {{ opacity: 0; }} {slot_open[1]}%, {slot_hold}% {{ opacity: 1; }} {slot_close}%, 100% {{ opacity: 0; }} }}",
-        f".spill {{ opacity: 0; }}",
-    ]
-    for i in range(n):
-        d = delays[i]
-        rules.append(f".leaf.{cls}{i} {{ animation: {cls}open {period}s cubic-bezier(.65,0,.35,1) {d}s infinite; }}")
-        rules.append(f".spill.{cls}{i} {{ animation: {cls}spill {period}s cubic-bezier(.65,0,.35,1) {d}s infinite; }}")
-    return "\n".join(rules)
+SINE = "cubic-bezier(.37,0,.63,1)"  # ease-in-out-sine: alternating it traces a cosine
 
 
 def write(name, svg):
@@ -82,234 +32,228 @@ def write(name, svg):
         f.write(svg)
 
 
-# ---------------------------------------------------------------- hero
+# ------------------------------------------------------------------ hero
 def hero(theme):
+    """A point cloud spinning around a vertical axis.
+
+    A point at angle a and distance d from the axis has screen x = d*sin(wt + a)
+    and depth z = d*cos(wt + a). Alternating an ease-in-out-sine tween between
+    -d and +d traces exactly that cosine, so each point gets one x tween and one
+    depth tween (scale, opacity, a little vertical tilt) a quarter turn apart.
+    """
     t = THEMES[theme]
-    W, H = 1200, 440
-    roles = ["Data Scientist", "AI/ML Engineer", "Forward Deployed Engineer"]
-    base, dw, dh, gap, x0 = 340, 84, 182, 32, 676
-    doors_svg = []
-    labels = []
-    for i, (c, lab, _, _) in enumerate(DOORS):
-        x = x0 + i * (dw + gap)
-        doors_svg.append(door(i, x, base, dw, dh, t, c, "h"))
-        labels.append(f'<text x="{x + dw / 2}" y="{base - dh - 22}" text-anchor="middle" font-family="{MONO}" font-size="11" '
-                      f'letter-spacing="1.5" fill="{t["muted"]}">0{i + 1} · {["AGENTS", "RAG", "VISION", "DATA"][i]}</text>')
-    role_txt = "\n".join(
-        f'<text class="role r{i}" x="96" y="319" font-family="{SANS}" font-weight="800" font-size="31" fill="{t["ink"]}">{escape(r)}</text>'
-        for i, r in enumerate(roles))
-    css = f"""
-{door_css('h', 4, 12, (2, 7), 19, 25, [0, 3, 6, 9])}
-.role {{ transform-box: fill-box; transform-origin: 50% 50%; opacity: 0; animation: flip 9s cubic-bezier(.65,0,.35,1) infinite; }}
-.r1 {{ animation-delay: 3s; }} .r2 {{ animation-delay: 6s; }}
-@keyframes flip {{ 0% {{ opacity: 0; transform: scaleY(0); }} 4%, 30% {{ opacity: 1; transform: scaleY(1); }} 34%, 100% {{ opacity: 0; transform: scaleY(0); }} }}
-.cord {{ transform-box: view-box; transform-origin: 1156px 0px; animation: swing 3.2s ease-in-out infinite alternate; }}
-@keyframes swing {{ from {{ transform: rotate(-5deg); }} to {{ transform: rotate(5deg); }} }}
-.caret {{ animation: blink 1s steps(1) infinite; }}
-@keyframes blink {{ 50% {{ opacity: 0; }} }}
+    W, H = 1200, 500
+    cx, cy = 850, 262
+    half = 9.0  # seconds for half a turn
+    rnd = random.Random(2027)
+    pts, css = [], []
+    skills = [
+        ["LangGraph", "MCP", "tool calls", "routers", "Groq"],
+        ["Pinecone", "reranking", "citations", "guardrails", "ChromaDB"],
+        ["ViT + LoRA", "VGG16", "ResNet-50", "Open3D", "OBB"],
+        ["RapidFuzz", "ARIMA", "TF-IDF", "LSTM", "pandas"],
+    ]
+    k = 0
+    for ci in range(4):
+        base_a = ci * math.pi / 2 + 0.4
+        base_y = [-70, 40, -20, 80][ci]
+        for j in range(17):
+            a = base_a + rnd.gauss(0, 0.28)
+            d = 150 + rnd.gauss(0, 34)
+            y = base_y + rnd.gauss(0, 42)
+            r = rnd.uniform(3, 6.5)
+            label = skills[ci][j] if j < len(skills[ci]) else None
+            pts.append((k, ci, a, d, y, r, label))
+            k += 1
+    w = math.pi / half
+    body = []
+    for k, ci, a, d, y, r, label in pts:
+        dx = -((a + math.pi / 2) % (2 * math.pi)) / w   # x = d sin(wt + a)
+        dz = -((a + math.pi) % (2 * math.pi)) / w       # z = d cos(wt + a)
+        col = t["c"][ci]
+        css.append(f"@keyframes x{k}{{from{{transform:translateX({-d:.1f}px)}}to{{transform:translateX({d:.1f}px)}}}}"
+                   f".x{k}{{animation:x{k} {half}s {SINE} {dx:.2f}s infinite alternate}}"
+                   f".z{k}{{animation:z {half}s {SINE} {dz:.2f}s infinite alternate}}")
+        dot = f'<circle r="{r:.1f}" fill="{col}"/>'
+        if label:
+            dot += (f'<text x="{r + 6:.1f}" y="4" font-family="{MONO}" font-size="12" fill="{t["ink2"]}">{escape(label)}</text>')
+        body.append(f'<g transform="translate({cx},{cy + y:.1f})"><g class="x{k}"><g class="z z{k}">{dot}</g></g></g>')
+    # cluster names ride on the cluster centres
+    for ci in range(4):
+        a = ci * math.pi / 2 + 0.4
+        d, y = 175, [-70, 40, -20, 80][ci] - 62
+        dx = -((a + math.pi / 2) % (2 * math.pi)) / w
+        dz = -((a + math.pi) % (2 * math.pi)) / w
+        kk = f"c{ci}"
+        css.append(f"@keyframes x{kk}{{from{{transform:translateX({-d}px)}}to{{transform:translateX({d}px)}}}}"
+                   f".x{kk}{{animation:x{kk} {half}s {SINE} {dx:.2f}s infinite alternate}}"
+                   f".z{kk}{{animation:z {half}s {SINE} {dz:.2f}s infinite alternate}}")
+        body.append(f'<g transform="translate({cx},{cy + y})"><g class="x{kk}"><g class="z z{kk}">'
+                    f'<text text-anchor="middle" font-family="{MONO}" font-weight="700" font-size="13" letter-spacing="2" fill="{t["c"][ci]}">{escape(CLUSTERS[ci])}</text></g></g></g>')
+    queries = [
+        ("answer HR questions from 8 policy PDFs", 1, "GROUNDED RAG", "0.94", "HR Policy CRAG"),
+        ("route FinTech research across 8 agents", 0, "AGENTS", "0.91", "IRIUM"),
+        ("one ViT, many domains, tiny adapters", 2, "VISION & 3D", "0.89", "Vision Router"),
+        ("match 50k x 50k company records", 3, "DATA & ML", "0.93", "Solvendo"),
+    ]
+    qsvg = []
+    for i, (q, ci, path, conf, proj) in enumerate(queries):
+        qsvg.append(f'<g class="q q{i}">'
+                    f'<text x="64" y="356" font-family="{MONO}" font-size="15" fill="{t["ink"]}">&gt; {escape(q)}</text>'
+                    f'<text x="64" y="386" font-family="{MONO}" font-size="15" fill="{t["muted"]}">  route → '
+                    f'<tspan fill="{t["c"][ci]}" font-weight="700">{escape(path)}</tspan> {conf} → {escape(proj)}</text></g>')
+        css.append(f".q{i}{{animation-delay:{i * 3}s}}")
+    styles = f"""
+.z{{transform-box:fill-box;transform-origin:center}}
+@keyframes z{{from{{transform:translateY(10px) scale(.55);opacity:.28}}to{{transform:translateY(-10px) scale(1.2);opacity:1}}}}
+.q{{opacity:0;animation:q 12s steps(1) infinite}}
+@keyframes q{{0%{{opacity:1}}25%,100%{{opacity:0}}}}
+.cur{{animation:blink 1s steps(1) infinite}}@keyframes blink{{50%{{opacity:0}}}}
+{''.join(css)}
 {REDUCED}
 """
-    return f"""<svg xmlns="http://www.w3.org/2000/svg" width="{W}" height="{H}" viewBox="0 0 {W} {H}" role="img" aria-label="Harsh Sharma: AI/ML engineer. Four doors open one after another: Agents, Grounded RAG, Vision and 3D, Data and ML.">
-<style>{css}</style>
-<rect width="{W}" height="{H}" rx="26" fill="{t['bg']}"/>
-<rect x="640" y="{base}" width="{W - 640 - 26}" height="{H - base - 26}" fill="{t['floor']}"/>
-<line x1="640" y1="{base}" x2="{W - 26}" y2="{base}" stroke="{t['line']}"/>
-<defs><clipPath id="floorclip"><rect x="640" y="{base}" width="{W - 640 - 26}" height="{H - base - 26}"/></clipPath></defs>
-<g clip-path="url(#floorclip)">{''.join(f'<line x1="{x0 - 20 + k * 58}" y1="{base}" x2="{x0 - 200 + k * 100}" y2="{H - 26}" stroke="{t["line"]}"/>' for k in range(9))}</g>
-<text x="64" y="104" font-family="{MONO}" font-size="14" letter-spacing="1.6" fill="{t['muted']}">B.TECH AI &amp; ML '27 · PUNE · GATE QUALIFIED</text>
-<text x="62" y="186" font-family="{SANS}" font-weight="800" font-size="76" letter-spacing="-2.5" fill="{t['ink']}">Hi, I'm Harsh.</text>
-<text x="64" y="244" font-family="{SANS}" font-size="22" fill="{t['muted']}">I ship measured AI systems, as a</text>
-<rect x="64" y="266" width="500" height="76" rx="14" fill="{t['surface']}"/>
-<line x1="64" y1="304" x2="564" y2="304" stroke="{t['line']}"/>
-<rect x="78" y="292" width="4" height="24" rx="2" fill="#3d6bff" class="caret"/>
-{role_txt}
-<text x="64" y="388" font-family="{SANS}" font-size="17" fill="{t['ink2']}">Routes before it reasons. Grounds before it answers.</text>
-<text x="64" y="412" font-family="{SANS}" font-size="17" fill="{t['ink2']}">Gets measured before it gets a bullet point.</text>
-{''.join(labels)}
-{''.join(doors_svg)}
-<g class="cord">
-<line x1="1156" y1="0" x2="1156" y2="92" stroke="{t['muted']}" stroke-width="2"/>
-<rect x="1147" y="92" width="18" height="30" rx="9" fill="#f0ad38"/>
-<rect x="1147" y="108" width="18" height="14" rx="7" fill="#b77410" opacity=".5"/>
-</g>
+    return f"""<svg xmlns="http://www.w3.org/2000/svg" width="{W}" height="{H}" viewBox="0 0 {W} {H}" role="img" aria-label="Harsh Sharma, AI/ML engineer. A rotating 3D embedding space of skills in four clusters: Agents, Grounded RAG, Vision and 3D, Data and ML.">
+<style>{styles}</style>
+<rect width="{W}" height="{H}" rx="24" fill="{t['bg']}"/>
+<ellipse cx="{cx}" cy="{cy + 150}" rx="250" ry="40" fill="none" stroke="{t['grid']}" stroke-width="1.5"/>
+<ellipse cx="{cx}" cy="{cy + 150}" rx="160" ry="25" fill="none" stroke="{t['grid']}"/>
+<line x1="{cx}" y1="40" x2="{cx}" y2="{cy + 150}" stroke="{t['grid']}" stroke-dasharray="4 6"/>
+{''.join(body)}
+<text x="64" y="86" font-family="{MONO}" font-size="14" letter-spacing="1.5" fill="{t['muted']}">MODEL CARD · v2027 · PUNE, IN</text>
+<text x="60" y="160" font-family="{SANS}" font-weight="800" font-size="66" letter-spacing="-2" fill="{t['ink']}">harsh-sharma</text>
+<text x="64" y="204" font-family="{SANS}" font-size="22" fill="{t['ink2']}">AI/ML Engineer · Data Scientist · Forward Deployed</text>
+<text x="64" y="246" font-family="{SANS}" font-size="17" fill="{t['muted']}">Trained on 4 years of B.Tech AI &amp; ML, 17 shipped projects,</text>
+<text x="64" y="270" font-family="{SANS}" font-size="17" fill="{t['muted']}">200+ LeetCode problems and one Springer paper.</text>
+<rect x="48" y="318" width="510" height="94" rx="14" fill="{t['panel']}"/>
+<text x="64" y="340" font-family="{MONO}" font-size="11" letter-spacing="1.5" fill="{t['muted']}">LIVE ROUTER · try it below</text>
+{''.join(qsvg)}
+<rect class="cur" x="548" y="344" width="2" height="16" fill="{t['ink']}" opacity=".7"/>
+<text x="64" y="460" font-family="{MONO}" font-size="12" fill="{t['muted']}">each dot is a skill, placed by the projects that used it · rotating</text>
 </svg>"""
 
 
-# ------------------------------------------------------- clickable doors
-def door_card(theme, i):
-    t = THEMES[theme]
-    c, lab, title, count = DOORS[i]
-    W, H = 260, 330
-    x, base, w, h = 80, 250, 100, 200
-    css = f"""
-{door_css('c', 1, 8, (8, 20), 52, 66, [0])}
-.hint {{ animation: hint 8s ease-in-out infinite; }}
-@keyframes hint {{ 0%, 8%, 66%, 100% {{ opacity: .55; }} 20%, 52% {{ opacity: 1; }} }}
-{REDUCED}
-"""
-    # stagger the four cards so they never open together
-    css = css.replace("0s infinite", f"{-i * 2}s infinite").replace("8s ease-in-out infinite", f"8s ease-in-out {-i * 2}s infinite")
-    return f"""<svg xmlns="http://www.w3.org/2000/svg" width="{W}" height="{H}" viewBox="0 0 {W} {H}" role="img" aria-label="Door 0{i + 1}: {escape(title)}, {count}. Click to open.">
-<style>{css}</style>
-<rect x="1" y="1" width="{W - 2}" height="{H - 2}" rx="22" fill="{t['bg']}" stroke="{t['line']}"/>
-<rect x="14" y="{base}" width="{W - 28}" height="18" rx="4" fill="{t['floor']}"/>
-<text x="{W / 2}" y="34" text-anchor="middle" font-family="{MONO}" font-size="12" letter-spacing="1.6" fill="{t['muted']}">DOOR 0{i + 1}</text>
-{door(0, x, base, w, h, t, c, 'c', label=f'0{i + 1}')}
-<text x="{W / 2}" y="296" text-anchor="middle" font-family="{SANS}" font-weight="800" font-size="22" fill="{t['ink']}">{escape(title)}</text>
-<text class="hint" x="{W / 2}" y="318" text-anchor="middle" font-family="{MONO}" font-size="11" fill="{c}">{count} · click to walk in →</text>
-</svg>"""
-
-
-# ---------------------------------------------------------- receipts strip
-RECEIPTS = [
-    ("#3d6bff", "<10 s", "complex-query latency · IRIUM"),
-    ("#7fb88f", "90%", "on a 40-question eval · HR Policy CRAG"),
-    ("#f0ad38", "~230×", "smaller per domain · Vision Router"),
-    ("#e2603f", "87.88%", "F1 on 1,580 pairs · Solvendo"),
-    ("#f0ad38", "40%", "less training time · Zidio internship"),
-    ("#f0ad38", "86%", "test accuracy · Brain Tumour MRI"),
-    ("#3d6bff", "200+", "LeetCode problems solved"),
-    ("#7fb88f", "Springer", "IRIUM paper · 2026 conference"),
+# ------------------------------------------------------------------ trace
+SPANS = [  # name, kind, start year, end year, label
+    ("b.tech.ai_ml", 0, 2023.55, 2027.45, "2023 → 2027 · CGPA 8.6"),
+    ("leetcode.practice", 3, 2024.0, 2026.98, "200+ problems"),
+    ("zidio.data_scientist_intern", 1, 2025.58, 2025.83, "Aug–Oct 2025 · −40% train time"),
+    ("hackathon.sih_2025", 2, 2025.65, 2025.95, "MCA21 comment sentiment"),
+    ("exam.gate", 3, 2026.0, 2026.12, "qualified in 3rd year"),
+    ("build.irium", 2, 2026.0, 2026.92, "8 agents · <10 s"),
+    ("paper.springer", 3, 2026.3, 2026.75, "IRIUM · 2026 conference"),
+    ("build.rag_vision_data", 2, 2026.15, 2026.95, "CRAG 90% · Router ~230× · Solvendo 87.88%"),
+    ("mercor.llm_evaluator", 1, 2026.83, 2027.2, "Nov 2026 → now"),
+    ("hackathon.aws_winterhack", 2, 2026.9, 2026.99, "Clear Air Window"),
+    ("internship.search", 0, 2027.0, 2027.45, "6 months · AI/ML or DS"),
 ]
+KINDS = ["education", "work", "build", "milestone"]
 
 
-def receipts(theme):
-    t = THEMES[theme]
-    W, H = 1200, 96
-    items, x = [], 0
-    for c, big, small in RECEIPTS:
-        bw = len(big) * 21 + 22
-        sw = len(small) * 7.4 + 64
-        items.append(f'<circle cx="{x + 8}" cy="44" r="6" fill="{c}"/>'
-                     f'<text x="{x + 24}" y="56" font-family="{SANS}" font-weight="800" font-size="32" letter-spacing="-1" fill="{t["ink"]}">{escape(big)}</text>'
-                     f'<text x="{x + 24 + bw}" y="52" font-family="{MONO}" font-size="13" fill="{t["muted"]}">{escape(small)}</text>')
-        x += 24 + bw + sw
-    loop = x
-    strip = "".join(items)
-    css = f"""
-.track {{ animation: slide {loop / 45:.1f}s linear infinite; }}
-@keyframes slide {{ from {{ transform: translateX(0); }} to {{ transform: translateX(-{loop}px); }} }}
-{REDUCED}
-"""
-    return f"""<svg xmlns="http://www.w3.org/2000/svg" width="{W}" height="{H}" viewBox="0 0 {W} {H}" role="img" aria-label="Results: {escape('; '.join(b + ' ' + s for _, b, s in RECEIPTS))}">
-<style>{css}</style>
-<defs><clipPath id="clip"><rect x="0" y="0" width="{W}" height="{H}" rx="18"/></clipPath>
-<linearGradient id="fade" x1="0" x2="1"><stop offset="0" stop-color="{t['bg']}"/><stop offset=".06" stop-color="{t['bg']}" stop-opacity="0"/><stop offset=".94" stop-color="{t['bg']}" stop-opacity="0"/><stop offset="1" stop-color="{t['bg']}"/></linearGradient></defs>
-<g clip-path="url(#clip)">
-<rect width="{W}" height="{H}" fill="{t['bg']}"/>
-<g class="track"><g transform="translate(40,0)">{strip}</g><g transform="translate({40 + loop},0)">{strip}</g></g>
-<rect width="{W}" height="{H}" fill="url(#fade)"/>
-</g>
-<rect x=".5" y=".5" width="{W - 1}" height="{H - 1}" rx="18" fill="none" stroke="{t['line']}"/>
-</svg>"""
-
-
-# ---------------------------------------------------------- keyboard
-KEYS = [
-    ("AGENTS", "#3d6bff", [("LangGraph", "IRIUM (8-agent graph) · HR Policy CRAG · Medical Chatbot"),
-                           ("MCP", "MCP servers over stdio + Streamable HTTP"),
-                           ("Groq", "IRIUM · HR Policy CRAG · MCP agent · Medical Chatbot"),
-                           ("Gemini", "Satvik Textile · SHL Recommender · Greedy Adventures"),
-                           ("NeMo Guardrails", "Satvik Textile: attacks blocked before the model is called")]),
-    ("RETRIEVAL", "#7fb88f", [("RAG", "HR Policy CRAG · Satvik Textile · Medical Chatbot · SHL"),
-                              ("Pinecone", "HR Policy CRAG · Medical Chatbot"),
-                              ("ChromaDB", "SHL Recommender · Kubernetes Troubleshooter"),
-                              ("Redis", "IRIUM semantic cache"),
-                              ("BM25", "Satvik Textile: hand-written BM25 + TF-IDF retriever")]),
-    ("ML", "#f0ad38", [("PyTorch", "Vision Router · Image Captioning"),
-                       ("PEFT / LoRA", "Vision Router: ~1.5 MB adapters"),
-                       ("TensorFlow", "Brain Tumour MRI (86%) · Movie review sentiment (85.65%)"),
-                       ("scikit-learn", "Movie Recommender · SIH comment sentiment"),
-                       ("RapidFuzz", "Solvendo: 87.88% F1")]),
-    ("SHIP", "#e2603f", [("FastAPI", "IRIUM · HR CRAG · Satvik · Vision Router · SHL"),
-                         ("Docker", "IRIUM · HR CRAG · Vision Router · MCP · Medical Chatbot"),
-                         ("AWS", "IRIUM on EC2 · Clear Air Window on Amplify + Lambda"),
-                         ("React", "HR CRAG · Satvik Textile · Clear Air Window"),
-                         ("PostgreSQL", "IRIUM")]),
-]
-
-
-def keyboard(theme):
+def trace(theme):
     t = THEMES[theme]
     W = 1200
-    allkeys = [(row, c, k, use) for row, c, ks in KEYS for k, use in ks]
-    n, step = len(allkeys), 1.6
-    period = n * step
-    keys_svg, read_svg, css = [], [], []
-    y = 112
-    idx = 0
-    for row, c, ks in KEYS:
-        keys_svg.append(f'<text x="40" y="{y + 30}" font-family="{MONO}" font-size="12" letter-spacing="1.4" fill="{t["muted"]}">{row}</text>')
-        x = 150
-        for k, use in ks:
-            kw = len(k) * 10 + 46
-            keys_svg.append(
-                f'<rect x="{x}" y="{y + 6}" width="{kw}" height="42" rx="10" fill="{t["keyside"]}"/>'
-                f'<g class="key k{idx}"><rect x="{x}" y="{y}" width="{kw}" height="42" rx="10" fill="{t["keytop"]}" stroke="{t["line"]}"/>'
-                f'<circle cx="{x + 15}" cy="{y + 12}" r="3.5" fill="{c}"/>'
-                f'<text x="{x + kw / 2 + 4}" y="{y + 27}" text-anchor="middle" font-family="{SANS}" font-weight="600" font-size="15" fill="{t["ink"]}">{escape(k)}</text>'
-                f'<rect class="lit" x="{x}" y="{y}" width="{kw}" height="42" rx="10" fill="{c}" opacity="0"/></g>')
-            read_svg.append(
-                f'<text class="read k{idx}" x="70" y="57" font-family="{MONO}" font-size="16" fill="#c9f2d2">'
-                f'<tspan fill="#ffffff" font-weight="700">{escape(k)}</tspan><tspan dx="14">{escape(use)}</tspan></text>')
-            d = idx * step - period
-            css.append(f".key.k{idx}, .key.k{idx} .lit, .read.k{idx} {{ animation-delay: {d:.1f}s; }}")
-            x += kw + 14
-            idx += 1
-        y += 62
-    H = y + 26
-    slot = 100 / n
+    x0, x1, y0, row = 330, 1150, 92, 34
+    H = y0 + row * len(SPANS) + 40
+    def X(year):
+        return x0 + (year - 2023.0) / (2027.5 - 2023.0) * (x1 - x0)
+    parts, css = [], []
+    for yr in range(2023, 2028):
+        parts.append(f'<line x1="{X(yr):.1f}" y1="{y0 - 18}" x2="{X(yr):.1f}" y2="{H - 30}" stroke="{t["grid"]}"/>'
+                     f'<text x="{X(yr) + 6:.1f}" y="{y0 - 24}" font-family="{MONO}" font-size="12" fill="{t["muted"]}">{yr}</text>')
+    for i, (name, kind, a, b, label) in enumerate(SPANS):
+        y = y0 + i * row
+        col = t["c"][kind]
+        xa, xb = X(a), X(b)
+        dash = ' stroke-dasharray="5 4" fill-opacity=".15"' if name == "internship.search" else ""
+        parts.append(f'<text x="40" y="{y + 16}" font-family="{MONO}" font-size="13" fill="{t["ink2"]}">{escape(name)}</text>')
+        parts.append(f'<g class="s s{i}"><rect x="{xa:.1f}" y="{y + 3}" width="{max(xb - xa, 8):.1f}" height="18" rx="5" fill="{col}" stroke="{col}"{dash}/></g>')
+        tx = xb + 10 if xb < x1 - 250 else xa - 10
+        anchor = "start" if xb < x1 - 250 else "end"
+        parts.append(f'<text class="l l{i}" x="{tx:.1f}" y="{y + 16}" text-anchor="{anchor}" font-family="{MONO}" font-size="12" fill="{t["muted"]}">{escape(label)}</text>')
+        css.append(f".s{i},.l{i}{{animation-delay:{i * 0.45:.2f}s}}")
+    legend = "".join(f'<circle cx="{40 + i * 150}" cy="{H - 14}" r="5" fill="{t["c"][i]}"/>'
+                     f'<text x="{52 + i * 150}" y="{H - 10}" font-family="{MONO}" font-size="12" fill="{t["muted"]}">{KINDS[i]}</text>' for i in range(4))
     styles = f"""
-.key {{ animation: press {period:.1f}s ease-in-out infinite; }}
-.key .lit {{ animation: lit {period:.1f}s ease-in-out infinite; }}
-.read {{ opacity: 0; animation: read {period:.1f}s steps(1) infinite; }}
-@keyframes press {{ 0% {{ transform: translateY(0); }} {slot * .15:.2f}%, {slot * .8:.2f}% {{ transform: translateY(6px); }} {slot:.2f}%, 100% {{ transform: translateY(0); }} }}
-@keyframes lit {{ 0% {{ opacity: 0; }} {slot * .15:.2f}%, {slot * .8:.2f}% {{ opacity: .22; }} {slot:.2f}%, 100% {{ opacity: 0; }} }}
-@keyframes read {{ 0% {{ opacity: 1; }} {slot:.2f}%, 100% {{ opacity: 0; }} }}
-{chr(10).join(css)}
+.s{{transform-box:fill-box;transform-origin:0 50%;animation:grow 14s cubic-bezier(.22,1,.36,1) infinite both}}
+@keyframes grow{{0%{{transform:scaleX(0);opacity:1}}6%,92%{{transform:scaleX(1);opacity:1}}100%{{transform:scaleX(1);opacity:0}}}}
+.l{{animation:lab 14s ease infinite both}}
+@keyframes lab{{0%,4%{{opacity:0}}8%,92%{{opacity:1}}100%{{opacity:0}}}}
+{''.join(css)}
 {REDUCED}
 """
-    return f"""<svg xmlns="http://www.w3.org/2000/svg" width="{W}" height="{H}" viewBox="0 0 {W} {H}" role="img" aria-label="Toolbox keyboard: each key presses in turn and shows the projects that used it.">
+    return f"""<svg xmlns="http://www.w3.org/2000/svg" width="{W}" height="{H}" viewBox="0 0 {W} {H}" role="img" aria-label="Run trace of Harsh's path from 2023 to 2027: B.Tech, LeetCode, Zidio internship, Smart India Hackathon 2025, GATE, IRIUM, Springer paper, more builds, Mercor, AWS WinterHack, internship search.">
 <style>{styles}</style>
-<rect width="{W}" height="{H}" rx="24" fill="{t['surface']}"/>
-<rect x="28" y="22" width="{W - 56}" height="58" rx="12" fill="#0c0e12"/>
-<text x="46" y="57" font-family="{MONO}" font-size="17" fill="#f0ad38">›</text>
-{''.join(read_svg)}
-{''.join(keys_svg)}
+<rect width="{W}" height="{H}" rx="22" fill="{t['bg']}"/>
+<text x="40" y="44" font-family="{MONO}" font-size="13" fill="{t['muted']}">trace_id: harsh-sharma · run: 2023 → 2027 · status: <tspan fill="{t['c'][0]}">running</tspan></text>
+{''.join(parts)}
+{legend}
 </svg>"""
 
 
-# ---------------------------------------------------------- pull cord footer
-def cord(theme):
+# ------------------------------------------------------------------ evals
+EVALS = [  # metric, project, bar fraction, shown value, cluster colour
+    ("grounded accuracy · 40-question eval", "HR Policy CRAG", .90, "90%", 1),
+    ("accuracy kept across domains", "Vision Router", .90, "90%+", 2),
+    ("F1 · 1,580 labelled pairs", "Solvendo", .8788, "87.88%", 3),
+    ("test accuracy · 1,600 MRI scans", "Brain Tumour MRI", .86, "86%", 2),
+    ("test accuracy · movie reviews", "Sentiment LSTM", .8565, "85.65%", 3),
+    ("complex-query latency", "IRIUM", .35, "<10 s", 0),
+    ("adapter size vs full model", "Vision Router", .02, "~230× smaller", 2),
+    ("training time saved", "Zidio internship", .40, "−40%", 3),
+]
+
+
+def evals(theme):
     t = THEMES[theme]
-    W, H = 520, 210
-    css = f"""
-.cord {{ transform-box: view-box; transform-origin: 70px 0px; animation: swing 2.6s ease-in-out infinite alternate; }}
-@keyframes swing {{ from {{ transform: rotate(-7deg); }} to {{ transform: rotate(7deg); }} }}
-.tug {{ animation: tug 5.2s ease-in-out infinite; }}
-@keyframes tug {{ 0%, 70%, 100% {{ transform: translateY(0); }} 78% {{ transform: translateY(16px); }} 86% {{ transform: translateY(0); }} }}
+    W, x0, bw, row, y0 = 1200, 470, 480, 44, 70
+    H = y0 + row * len(EVALS) + 20
+    parts, css = [], []
+    for i, (metric, proj, frac, val, ci) in enumerate(EVALS):
+        y = y0 + i * row
+        col = t["c"][ci]
+        parts.append(f'<text x="40" y="{y + 15}" font-family="{SANS}" font-weight="700" font-size="16" fill="{t["ink"]}">{escape(proj)}</text>'
+                     f'<text x="40" y="{y + 33}" font-family="{MONO}" font-size="12" fill="{t["muted"]}">{escape(metric)}</text>'
+                     f'<rect x="{x0}" y="{y + 8}" width="{bw}" height="16" rx="8" fill="{t["panel2"]}"/>'
+                     f'<g class="b b{i}"><rect x="{x0}" y="{y + 8}" width="{max(bw * frac, 16):.1f}" height="16" rx="8" fill="{col}"/></g>'
+                     f'<text x="{x0 + bw + 22}" y="{y + 22}" font-family="{SANS}" font-weight="800" font-size="22" fill="{t["ink"]}">{escape(val)}</text>')
+        css.append(f".b{i}{{animation-delay:{i * .25:.2f}s}}")
+    styles = f"""
+.b{{transform-box:fill-box;transform-origin:0 50%;animation:fill 10s cubic-bezier(.22,1,.36,1) infinite both}}
+@keyframes fill{{0%{{transform:scaleX(0)}}12%,94%{{transform:scaleX(1)}}100%{{transform:scaleX(0)}}}}
+{''.join(css)}
 {REDUCED}
 """
-    return f"""<svg xmlns="http://www.w3.org/2000/svg" width="{W}" height="{H}" viewBox="0 0 {W} {H}" role="img" aria-label="Pull the cord: open the full 3D portfolio.">
-<style>{css}</style>
+    return f"""<svg xmlns="http://www.w3.org/2000/svg" width="{W}" height="{H}" viewBox="0 0 {W} {H}" role="img" aria-label="Eval leaderboard: {escape('; '.join(f'{p} {m} {v}' for m, p, _, v, _ in EVALS))}">
+<style>{styles}</style>
 <rect width="{W}" height="{H}" rx="22" fill="{t['bg']}"/>
-<g class="cord"><g class="tug">
-<line x1="70" y1="0" x2="70" y2="112" stroke="{t['muted']}" stroke-width="3"/>
-<rect x="56" y="112" width="28" height="46" rx="14" fill="#f0ad38"/>
-<rect x="56" y="136" width="28" height="22" rx="11" fill="#b77410" opacity=".5"/>
-</g></g>
-<text x="130" y="86" font-family="{SANS}" font-weight="800" font-size="34" letter-spacing="-1" fill="{t['ink']}">Pull the cord.</text>
-<text x="130" y="120" font-family="{SANS}" font-size="17" fill="{t['muted']}">Walk through the 3D portfolio: the real</text>
-<text x="130" y="143" font-family="{SANS}" font-size="17" fill="{t['muted']}">doors, rooms and results.</text>
-<text x="130" y="178" font-family="{MONO}" font-size="13" fill="#3d6bff">harsh-sharma-portfolio-rho.vercel.app →</text>
+<text x="40" y="40" font-family="{MONO}" font-size="13" fill="{t['muted']}">evals/ · measured on held-out data, not vibes</text>
+{''.join(parts)}
 </svg>"""
 
 
-for th in THEMES:
-    write(f"hero-{th}.svg", hero(th))
-    write(f"receipts-{th}.svg", receipts(th))
-    write(f"toolbox-{th}.svg", keyboard(th))
-    write(f"cord-{th}.svg", cord(th))
-    for i in range(4):
-        write(f"door-0{i + 1}-{th}.svg", door_card(th, i))
-print("wrote", len(os.listdir(OUT)), "files to", OUT)
+# ------------------------------------------------------------------ button
+def button(theme):
+    t = THEMES[theme]
+    W, H = 520, 96
+    return f"""<svg xmlns="http://www.w3.org/2000/svg" width="{W}" height="{H}" viewBox="0 0 {W} {H}" role="img" aria-label="Route your problem: open an issue and get a reply">
+<style>
+.pulse{{transform-box:fill-box;transform-origin:center;animation:p 2.4s ease-in-out infinite}}
+@keyframes p{{0%,100%{{transform:scale(1);opacity:1}}50%{{transform:scale(1.6);opacity:.35}}}}
+.arrow{{animation:a 1.2s ease-in-out infinite alternate}}@keyframes a{{to{{transform:translateX(6px)}}}}
+{REDUCED}
+</style>
+<rect x="1" y="1" width="{W - 2}" height="{H - 2}" rx="20" fill="{t['panel']}" stroke="{t['c'][1]}" stroke-width="2"/>
+<circle class="pulse" cx="44" cy="48" r="9" fill="{t['c'][0]}"/>
+<text x="72" y="44" font-family="{SANS}" font-weight="800" font-size="24" fill="{t['ink']}">Route your problem</text>
+<text x="72" y="68" font-family="{MONO}" font-size="13" fill="{t['muted']}">open an issue · get a routed plan back</text>
+<text class="arrow" x="470" y="58" font-family="{SANS}" font-weight="800" font-size="30" fill="{t['c'][1]}">→</text>
+</svg>"""
+
+
+if __name__ == "__main__":
+    for th in THEMES:
+        write(f"hero-{th}.svg", hero(th))
+        write(f"trace-{th}.svg", trace(th))
+        write(f"evals-{th}.svg", evals(th))
+        write(f"route-button-{th}.svg", button(th))
+    print("wrote SVGs to", OUT)
