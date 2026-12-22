@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="520" height="210" viewBox="0 0 520 210" role="img" aria-label="Pull the cord: open the full 3D portfolio.">
+<style>
+.cord { transform-box: view-box; transform-origin: 70px 0px; animation: swing 2.6s ease-in-out infinite alternate; }
+@keyframes swing { from { transform: rotate(-7deg); } to { transform: rotate(7deg); } }
+.tug { animation: tug 5.2s ease-in-out infinite; }
+@keyframes tug { 0%, 70%, 100% { transform: translateY(0); } 78% { transform: translateY(16px); } 86% { transform: translateY(0); } }
+@media (prefers-reduced-motion: reduce) { * { animation: none !important; } }
+</style>
+<rect width="520" height="210" rx="22" fill="#eeebe4"/>
+<g class="cord"><g class="tug">
+<line x1="70" y1="0" x2="70" y2="112" stroke="#6c6d70" stroke-width="3"/>
+<rect x="56" y="112" width="28" height="46" rx="14" fill="#f0ad38"/>
+<rect x="56" y="136" width="28" height="22" rx="11" fill="#b77410" opacity=".5"/>
+</g></g>
+<text x="130" y="86" font-family="'Segoe UI', -apple-system, BlinkMacSystemFont, 'Helvetica Neue', Arial, sans-serif" font-weight="800" font-size="34" letter-spacing="-1" fill="#16171a">Pull the cord.</text>
+<text x="130" y="120" font-family="'Segoe UI', -apple-system, BlinkMacSystemFont, 'Helvetica Neue', Arial, sans-serif" font-size="17" fill="#6c6d70">Walk through the 3D portfolio: the real</text>
+<text x="130" y="143" font-family="'Segoe UI', -apple-system, BlinkMacSystemFont, 'Helvetica Neue', Arial, sans-serif" font-size="17" fill="#6c6d70">doors, rooms and results.</text>
+<text x="130" y="178" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace" font-size="13" fill="#3d6bff">harsh-sharma-portfolio-rho.vercel.app →</text>
+</svg>
